@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starlight Survey — a space exploration game</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2304060f'/%3E%3Ccircle cx='24' cy='9' r='5' fill='%23c77dff'/%3E%3Cpath d='M4 16 L20 12 L14 20 Z' fill='%23e8f2ff'/%3E%3C/svg%3E">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #04060f; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #eaf4ff; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+  /* ---- top HUD bar ---- */
+  #hud {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 5;
+    display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
+    padding: 10px 16px;
+    background: linear-gradient(rgba(4, 8, 18, 0.88), rgba(4, 8, 18, 0.55) 80%, transparent);
+    font-size: 14px; pointer-events: none;
+  }
+  #hud .brand { font-weight: 800; letter-spacing: 0.14em; font-size: 15px; color: #7fd4ff; white-space: nowrap; }
+  .meter { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+  .meter .label { font-size: 11px; letter-spacing: 0.1em; color: #9db4cc; }
+  .meter .track { width: 110px; height: 10px; border-radius: 5px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+  .meter .bar { height: 100%; border-radius: 5px; transition: width 0.15s linear; }
+  #fuel-bar { background: #57d977; }
+  #fuel-bar.low { background: #ff5d5d; }
+  #hull-bar { background: #ffb347; }
+  #hull-bar.low { background: #ff5d5d; }
+  .meter .value { font-variant-numeric: tabular-nums; font-size: 12px; color: #eaf4ff; }
+  .stat { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .stat .label { font-size: 11px; letter-spacing: 0.1em; color: #9db4cc; margin-right: 5px; }
+  .stat b { font-size: 16px; }
+  #data-value { color: #c77dff; }
+  #ship-status { font-weight: 700; letter-spacing: 0.06em; font-size: 13px; }
+  #ship-status.scanning { color: #7dffb0; }
+  #ship-status.refuelling { color: #57d977; }
+  #ship-status.danger { color: #ff5d5d; }
+
+  /* ---- right-side discovery log ---- */
+  #log-panel {
+    position: fixed; top: 56px; right: 12px; z-index: 5; width: 300px; max-width: 34vw;
+    background: rgba(8, 14, 28, 0.95); border: 1px solid rgba(127, 212, 255, 0.35);
+    border-radius: 10px; padding: 10px 12px; font-size: 13px; pointer-events: none;
+  }
+  #log-panel h2 { margin: 0 0 7px; font-size: 11px; letter-spacing: 0.14em; color: #7fd4ff; font-weight: 700; }
+  .log-entry { padding: 4px 0; border-top: 1px solid rgba(255, 255, 255, 0.07); line-height: 1.4; }
+  .log-entry:first-of-type { border-top: none; }
+  .log-time { color: #9db4cc; font-variant-numeric: tabular-nums; margin-right: 6px; }
+  .log-empty { color: #9db4cc; font-style: italic; line-height: 1.4; }
+
+  /* ---- minimap ---- */
+  #minimap-wrap {
+    position: fixed; right: 12px; bottom: 12px; z-index: 5;
+    background: rgba(8, 14, 28, 0.95); border: 1px solid rgba(127, 212, 255, 0.35);
+    border-radius: 10px; padding: 8px; pointer-events: none;
+  }
+  #minimap-wrap .cap { font-size: 10px; letter-spacing: 0.14em; color: #9db4cc; margin-bottom: 5px; }
+  #minimap { display: block; width: 200px; height: 133px; }
+
+  #controls-hint {
+    position: fixed; left: 12px; bottom: 12px; z-index: 5; font-size: 12px; color: #9db4cc;
+    background: rgba(8, 14, 28, 0.7); border: 1px solid rgba(127, 212, 255, 0.22);
+    border-radius: 8px; padding: 7px 10px; pointer-events: none; line-height: 1.5;
+  }
+  #controls-hint b { color: #eaf4ff; }
+
+  /* ---- full-screen overlays ---- */
+  .overlay {
+    position: fixed; inset: 0; z-index: 10; display: none;
+    align-items: center; justify-content: center; text-align: center;
+    background: rgba(2, 4, 10, 0.62);
+  }
+  .overlay.show { display: flex; }
+  .panel {
+    max-width: 620px; margin: 20px; padding: 34px 40px;
+    background: rgba(8, 14, 28, 0.92); border: 1px solid rgba(127, 212, 255, 0.4);
+    border-radius: 14px; box-shadow: 0 12px 48px rgba(0, 0, 0, 0.6);
+  }
+  .panel h1 { margin: 0 0 6px; font-size: 34px; letter-spacing: 0.1em; color: #7fd4ff; }
+  .panel h1 .alt { color: #c77dff; }
+  .panel .sub { margin: 0 0 18px; color: #9db4cc; font-size: 15px; line-height: 1.55; }
+  .panel .brief { text-align: left; font-size: 14.5px; line-height: 1.65; margin: 0 auto 18px; max-width: 520px; }
+  .panel .brief li { margin-bottom: 5px; }
+  .panel .keys { font-size: 13px; color: #9db4cc; line-height: 1.8; margin-bottom: 20px; }
+  .panel .keys b { color: #eaf4ff; background: rgba(255, 255, 255, 0.1); border-radius: 4px; padding: 1px 6px; }
+  .panel .cta { font-size: 16px; font-weight: 700; letter-spacing: 0.08em; color: #7dffb0; animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+  .panel .end-lines { font-size: 16px; line-height: 1.9; margin: 6px 0 18px; font-variant-numeric: tabular-nums; }
+  .panel .end-lines div:first-child { font-size: 19px; font-weight: 800; letter-spacing: 0.06em; color: #7dffb0; }
+  #screen-destroyed .end-lines div:first-child, #screen-stranded .end-lines div:first-child { color: #ff5d5d; }
+  #status { position: fixed; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <span class="brand">STARLIGHT SURVEY</span>
+  <span class="meter"><span class="label">FUEL</span><span class="track"><span class="bar" id="fuel-bar" style="width:100%"></span></span><span class="value" id="fuel-text">FUEL 100%</span></span>
+  <span class="meter"><span class="label">HULL</span><span class="track"><span class="bar" id="hull-bar" style="width:100%"></span></span><span class="value" id="hull-text">HULL 100%</span></span>
+  <span class="stat"><span class="label">DATA</span><b id="data-value">0</b></span>
+  <span class="stat"><span class="label">SURVEYED</span><b id="surveyed-value">0/8</b></span>
+  <span class="stat"><span class="label">TIME</span><b id="timer-value">00:00</b></span>
+  <span class="stat"><span class="label">NEAREST</span><b id="nearest-value">—</b></span>
+  <span id="ship-status"></span>
+</div>
+
+<div id="log-panel">
+  <h2>DISCOVERY LOG</h2>
+  <div id="log-entries"></div>
+</div>
+
+<div id="minimap-wrap">
+  <div class="cap">STAR CHART</div>
+  <canvas id="minimap" width="200" height="133"></canvas>
+</div>
+
+<div id="controls-hint">
+  <b>← → / A D</b> turn &nbsp;·&nbsp; <b>↑ / W</b> thrust &nbsp;·&nbsp; <b>↓ / S</b> brake<br>
+  <b>E</b> or <b>click planet</b> scan &nbsp;·&nbsp; <b>P</b> pause &nbsp;·&nbsp; <b>R</b> restart
+</div>
+
+<div class="overlay show" id="screen-title">
+  <div class="panel">
+    <h1>STARLIGHT <span class="alt">SURVEY</span></h1>
+    <p class="sub">A deep-space survey mission. Eight uncharted worlds wait in this sector — chart them all and bring the data home.</p>
+    <ul class="brief">
+      <li>Fly within range of a planet and press <b>E</b> (or click it) to scan it. A scan takes 2.5 s — drifting out of range cancels it.</li>
+      <li>Thrust burns fuel. Refuel at <b>Meridian Station</b> or <b>Wayfarer Depot</b> — dock slow and close. Skimming <b>Gale</b> scoops fuel too.</li>
+      <li>Asteroid belts drift across the chart. A hit costs 12 hull. Hull 0, or 30 s adrift with no fuel and no station in reach, ends the mission.</li>
+      <li><b>Frostbite</b> is far from home — plan fuel for the long leg, or stage from Wayfarer Depot.</li>
+    </ul>
+    <div class="keys">
+      <b>←</b><b>→</b> / <b>A</b><b>D</b> turn &nbsp; <b>↑</b> / <b>W</b> thrust &nbsp; <b>↓</b> / <b>S</b> retro-brake<br>
+      <b>E</b> scan &nbsp; <b>click</b> scan a planet / set a nav marker &nbsp; <b>P</b> pause &nbsp; <b>R</b> restart
+    </div>
+    <div class="cta">PRESS ENTER TO LAUNCH</div>
+  </div>
+</div>
+
+<div class="overlay" id="screen-pause">
+  <div class="panel">
+    <h1>PAUSED</h1>
+    <p class="sub">The survey waits. Your ship holds position.</p>
+    <div class="cta">PRESS P OR ENTER TO RESUME</div>
+  </div>
+</div>
+
+<div class="overlay" id="screen-destroyed">
+  <div class="panel">
+    <h1>SHIP DESTROYED</h1>
+    <div class="end-lines"></div>
+    <div class="cta">PRESS ENTER TO FLY AGAIN</div>
+  </div>
+</div>
+
+<div class="overlay" id="screen-stranded">
+  <div class="panel">
+    <h1>STRANDED</h1>
+    <div class="end-lines"></div>
+    <div class="cta">PRESS ENTER TO FLY AGAIN</div>
+  </div>
+</div>
+
+<div class="overlay" id="screen-complete">
+  <div class="panel">
+    <h1>MISSION COMPLETE</h1>
+    <div class="end-lines"></div>
+    <div class="cta">PRESS ENTER TO FLY AGAIN</div>
+  </div>
+</div>
+
+<div id="status" aria-live="polite"></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
